@@ -8,38 +8,33 @@ import os
 import uuid
 import tempfile
 import requests
+import asyncio
 from gtts import gTTS
 try:
     import pyttsx3
     PYTTSX3_AVAILABLE = True
 except:
     PYTTSX3_AVAILABLE = False
+try:
+    import edge_tts
+    EDGE_TTS_AVAILABLE = True
+except:
+    EDGE_TTS_AVAILABLE = False
 
 app = Flask(__name__)
+
+# Security configuration
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', os.urandom(24).hex())
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max request size
 
 # Use system temp directory
 TEMP_DIR = tempfile.gettempdir()
 
-# StreamElements voices (free, no API key required)
-STREAMELEMENTS_VOICES = {
-    # Male voices
-    "Brian": {"gender": "Male", "accent": "British", "provider": "se"},
-    "Daniel": {"gender": "Male", "accent": "British", "provider": "se"},
-    "George": {"gender": "Male", "accent": "British", "provider": "se"},
-    "Matthew": {"gender": "Male", "accent": "American", "provider": "se"},
-    "Russell": {"gender": "Male", "accent": "Australian", "provider": "se"},
-    "Justin": {"gender": "Male", "accent": "American Teen", "provider": "se"},
-    "Joey": {"gender": "Male", "accent": "American", "provider": "se"},
-    # Female voices
-    "Emma": {"gender": "Female", "accent": "British", "provider": "se"},
-    "Amy": {"gender": "Female", "accent": "British", "provider": "se"},
-    "Salli": {"gender": "Female", "accent": "American", "provider": "se"},
-    "Joanna": {"gender": "Female", "accent": "American", "provider": "se"},
-    "Kendra": {"gender": "Female", "accent": "American", "provider": "se"},
-    "Kimberly": {"gender": "Female", "accent": "American", "provider": "se"},
-    "Ivy": {"gender": "Female", "accent": "American Child", "provider": "se"},
-    "Nicole": {"gender": "Female", "accent": "Australian", "provider": "se"},
-}
+# Character limit for TTS
+MAX_TEXT_LENGTH = 5000
+
+# StreamElements API now requires authentication - removed
+# Keeping only Google TTS and system voices which work without API keys
 
 @app.route('/')
 def index():
@@ -48,44 +43,52 @@ def index():
 @app.route('/get_voices', methods=['GET'])
 def get_voices():
     """Return available voices from multiple sources"""
-    voice_dict = {
-        "Male Voices - British": [
-            {'name': 'Brian', 'display': 'Brian - British Male (Clear)', 'gender': 'Male'},
-            {'name': 'Daniel', 'display': 'Daniel - British Male (Deep)', 'gender': 'Male'},
-            {'name': 'George', 'display': 'George - British Male (Mature)', 'gender': 'Male'},
-        ],
-        "Male Voices - American": [
-            {'name': 'Matthew', 'display': 'Matthew - American Male (Neutral)', 'gender': 'Male'},
-            {'name': 'Joey', 'display': 'Joey - American Male (Casual)', 'gender': 'Male'},
-            {'name': 'Justin', 'display': 'Justin - American Male (Young)', 'gender': 'Male'},
-        ],
-        "Male Voices - Other": [
-            {'name': 'Russell', 'display': 'Russell - Australian Male', 'gender': 'Male'},
-        ],
-        "Female Voices - British": [
-            {'name': 'Emma', 'display': 'Emma - British Female (Clear)', 'gender': 'Female'},
-            {'name': 'Amy', 'display': 'Amy - British Female (Warm)', 'gender': 'Female'},
-        ],
-        "Female Voices - American": [
-            {'name': 'Salli', 'display': 'Salli - American Female (Clear)', 'gender': 'Female'},
-            {'name': 'Joanna', 'display': 'Joanna - American Female (Neutral)', 'gender': 'Female'},
-            {'name': 'Kendra', 'display': 'Kendra - American Female (Professional)', 'gender': 'Female'},
-            {'name': 'Kimberly', 'display': 'Kimberly - American Female (Warm)', 'gender': 'Female'},
-            {'name': 'Ivy', 'display': 'Ivy - American Female (Young)', 'gender': 'Female'},
-        ],
-        "Female Voices - Other": [
-            {'name': 'Nicole', 'display': 'Nicole - Australian Female', 'gender': 'Female'},
-        ],
-        "Google TTS - Accents (Neutral)": [
-            {'name': 'gtts-us', 'display': 'Google US English', 'gender': 'Neutral'},
-            {'name': 'gtts-uk', 'display': 'Google UK English', 'gender': 'Neutral'},
-            {'name': 'gtts-au', 'display': 'Google Australian', 'gender': 'Neutral'},
-            {'name': 'gtts-in', 'display': 'Google Indian English', 'gender': 'Neutral'},
-            {'name': 'gtts-ca', 'display': 'Google Canadian', 'gender': 'Neutral'},
-            {'name': 'gtts-ie', 'display': 'Google Irish', 'gender': 'Neutral'},
-            {'name': 'gtts-za', 'display': 'Google South African', 'gender': 'Neutral'},
+    voice_dict = {}
+
+    # Add Edge-TTS voices if available (high quality, free)
+    if EDGE_TTS_AVAILABLE:
+        voice_dict["Male Voices - American (Edge)"] = [
+            {'name': 'edge-en-US-GuyNeural', 'display': 'Guy - American Male (Natural)', 'gender': 'Male'},
+            {'name': 'edge-en-US-AndrewNeural', 'display': 'Andrew - American Male (Professional)', 'gender': 'Male'},
+            {'name': 'edge-en-US-BrianNeural', 'display': 'Brian - American Male (Clear)', 'gender': 'Male'},
+            {'name': 'edge-en-US-ChristopherNeural', 'display': 'Christopher - American Male (Casual)', 'gender': 'Male'},
+            {'name': 'edge-en-US-EricNeural', 'display': 'Eric - American Male (Warm)', 'gender': 'Male'},
         ]
-    }
+        voice_dict["Female Voices - American (Edge)"] = [
+            {'name': 'edge-en-US-AriaNeural', 'display': 'Aria - American Female (Natural)', 'gender': 'Female'},
+            {'name': 'edge-en-US-AvaNeural', 'display': 'Ava - American Female (Professional)', 'gender': 'Female'},
+            {'name': 'edge-en-US-EmmaNeural', 'display': 'Emma - American Female (Clear)', 'gender': 'Female'},
+            {'name': 'edge-en-US-JennyNeural', 'display': 'Jenny - American Female (Friendly)', 'gender': 'Female'},
+            {'name': 'edge-en-US-MichelleNeural', 'display': 'Michelle - American Female (Warm)', 'gender': 'Female'},
+        ]
+        voice_dict["Male Voices - British (Edge)"] = [
+            {'name': 'edge-en-GB-RyanNeural', 'display': 'Ryan - British Male (Clear)', 'gender': 'Male'},
+            {'name': 'edge-en-GB-ThomasNeural', 'display': 'Thomas - British Male (Professional)', 'gender': 'Male'},
+        ]
+        voice_dict["Female Voices - British (Edge)"] = [
+            {'name': 'edge-en-GB-LibbyNeural', 'display': 'Libby - British Female (Clear)', 'gender': 'Female'},
+            {'name': 'edge-en-GB-MaisieNeural', 'display': 'Maisie - British Female (Warm)', 'gender': 'Female'},
+            {'name': 'edge-en-GB-SoniaNeural', 'display': 'Sonia - British Female (Professional)', 'gender': 'Female'},
+        ]
+        voice_dict["Other Accents (Edge)"] = [
+            {'name': 'edge-en-AU-WilliamMultilingualNeural', 'display': 'William - Australian Male', 'gender': 'Male'},
+            {'name': 'edge-en-AU-NatashaNeural', 'display': 'Natasha - Australian Female', 'gender': 'Female'},
+            {'name': 'edge-en-CA-LiamNeural', 'display': 'Liam - Canadian Male', 'gender': 'Male'},
+            {'name': 'edge-en-CA-ClaraNeural', 'display': 'Clara - Canadian Female', 'gender': 'Female'},
+            {'name': 'edge-en-IN-PrabhatNeural', 'display': 'Prabhat - Indian Male', 'gender': 'Male'},
+            {'name': 'edge-en-IN-NeerjaNeural', 'display': 'Neerja - Indian Female', 'gender': 'Female'},
+        ]
+
+    # Add Google TTS as backup
+    voice_dict["Google TTS (Neutral)"] = [
+        {'name': 'gtts-us', 'display': 'Google US English', 'gender': 'Neutral'},
+        {'name': 'gtts-uk', 'display': 'Google UK English', 'gender': 'Neutral'},
+        {'name': 'gtts-au', 'display': 'Google Australian', 'gender': 'Neutral'},
+        {'name': 'gtts-in', 'display': 'Google Indian English', 'gender': 'Neutral'},
+        {'name': 'gtts-ca', 'display': 'Google Canadian', 'gender': 'Neutral'},
+        {'name': 'gtts-ie', 'display': 'Google Irish', 'gender': 'Neutral'},
+        {'name': 'gtts-za', 'display': 'Google South African', 'gender': 'Neutral'},
+    ]
     
     # Add system voices if pyttsx3 is available
     if PYTTSX3_AVAILABLE:
@@ -113,37 +116,31 @@ def synthesize():
         data = request.json
         text = data.get('text', '').strip()
         voice = data.get('voice', 'gtts-us')
-        
+
         if not text:
             return jsonify({'error': 'No text provided'}), 400
+
+        if len(text) > MAX_TEXT_LENGTH:
+            return jsonify({'error': f'Text too long. Maximum {MAX_TEXT_LENGTH} characters allowed.'}), 400
         
         # Generate unique filename
         filename = f"tts_{uuid.uuid4().hex[:8]}.mp3"
         filepath = os.path.join(TEMP_DIR, filename)
         
         print(f"Generating TTS with voice: {voice}")
-        
-        # StreamElements voices
-        if voice in STREAMELEMENTS_VOICES:
-            print(f"Using StreamElements voice: {voice}")
-            
-            url = "https://api.streamelements.com/kappa/v2/speech"
-            params = {
-                "voice": voice,
-                "text": text
-            }
-            
-            response = requests.get(url, params=params, stream=True)
-            
-            if response.status_code == 200:
-                with open(filepath, 'wb') as f:
-                    for chunk in response.iter_content(chunk_size=1024):
-                        if chunk:
-                            f.write(chunk)
-                print(f"StreamElements audio saved to: {filepath}")
-            else:
-                raise Exception(f"StreamElements API failed: {response.status_code}")
-                
+
+        # Edge-TTS voices
+        if voice.startswith('edge-') and EDGE_TTS_AVAILABLE:
+            voice_name = voice.replace('edge-', '')
+            print(f"Using Edge-TTS voice: {voice_name}")
+
+            async def generate_edge_tts():
+                communicate = edge_tts.Communicate(text, voice_name)
+                await communicate.save(filepath)
+
+            asyncio.run(generate_edge_tts())
+            print(f"Edge-TTS audio saved to: {filepath}")
+
         # System voices (pyttsx3)
         elif voice.startswith('system-') and PYTTSX3_AVAILABLE:
             voice_id = voice.replace('system-', '')
@@ -211,13 +208,25 @@ def synthesize():
         except Exception as fallback_error:
             return jsonify({'error': f'All synthesis methods failed: {str(e)}'}), 500
 
+@app.route('/health')
+def health():
+    """Health check endpoint for monitoring"""
+    return jsonify({
+        'status': 'healthy',
+        'edge_tts': EDGE_TTS_AVAILABLE,
+        'pyttsx3': PYTTSX3_AVAILABLE
+    }), 200
+
 @app.route('/download/<filename>')
 def download(filename):
     """Download the generated audio file"""
     try:
         if not all(c.isalnum() or c in '._-' for c in filename):
             return jsonify({'error': 'Invalid filename'}), 400
-            
+
+        if not filename.startswith('tts_'):
+            return jsonify({'error': 'Invalid filename'}), 400
+
         filepath = os.path.join(TEMP_DIR, filename)
         if os.path.exists(filepath) and filename.endswith('.mp3'):
             return send_file(
@@ -237,7 +246,10 @@ def serve_audio(filename):
     try:
         if not all(c.isalnum() or c in '._-' for c in filename):
             return jsonify({'error': 'Invalid filename'}), 400
-            
+
+        if not filename.startswith('tts_'):
+            return jsonify({'error': 'Invalid filename'}), 400
+
         filepath = os.path.join(TEMP_DIR, filename)
         if os.path.exists(filepath) and filename.endswith('.mp3'):
             return send_file(filepath, mimetype='audio/mpeg')
@@ -247,11 +259,17 @@ def serve_audio(filename):
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':
-    print(f"Starting Multi-Service TTS server...")
+    print(f"Starting ScriptReader TTS server...")
     print(f"Temp directory: {TEMP_DIR}")
     print(f"Services available:")
-    print("  - StreamElements: Male and Female voices")
-    print("  - Google TTS: Multiple accents")
+    if EDGE_TTS_AVAILABLE:
+        print("  - Edge TTS: High-quality male and female voices")
+    print("  - Google TTS: Multiple English accents")
     if PYTTSX3_AVAILABLE:
         print("  - System TTS: Local voices")
-    app.run(debug=True, host='0.0.0.0', port=5050)
+
+    # Get port from environment variable or default to 5050
+    port = int(os.environ.get('PORT', 5050))
+    debug = os.environ.get('DEBUG', 'False').lower() == 'true'
+
+    app.run(debug=debug, host='0.0.0.0', port=port)

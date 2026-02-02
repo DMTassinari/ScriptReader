@@ -230,7 +230,7 @@
 </head>
 <body>
     <div class="container">
-        <h1>🎙️ Edge TTS Converter</h1>
+        <h1>🎙️ ScriptReader TTS</h1>
         
         <form id="ttsForm">
             <div class="form-group">
@@ -302,12 +302,12 @@
                         const option = document.createElement('option');
                         option.value = voice.name;
                         option.textContent = `${voice.display} (${voice.gender})`;
-                        
-                        // Set default to US English
-                        if (voice.name === 'en-US-AriaNeural') {
+
+                        // Set default to Guy (American Male from Edge-TTS)
+                        if (voice.name === 'edge-en-US-GuyNeural') {
                             option.selected = true;
                         }
-                        
+
                         optgroup.appendChild(option);
                     });
                     
