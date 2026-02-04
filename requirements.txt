@@ -7,7 +7,7 @@ Werkzeug==3.0.1
 
 # TTS engines
 gtts==2.5.0              # Google Text-to-Speech
-edge-tts==6.1.10         # Microsoft Edge TTS (free, high quality)
+edge-tts==7.2.7          # Microsoft Edge TTS (free, high quality)
 
 # HTTP requests
 requests==2.31.0
